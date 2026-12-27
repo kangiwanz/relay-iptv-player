@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Relay — Personal IPTV Player</title>
+  <meta name="description" content="Pemutar IPTV personal untuk playlist M3U/M3U8 milik pengguna sendiri dan sumber yang berizin.">
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.18/dist/hls.min.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f14;
+      --panel: #121922;
+      --panel-2: #182231;
+      --text: #eef4fb;
+      --muted: #9fb0c3;
+      --line: #263448;
+      --accent: #43d9a3;
+      --accent-2: #59b7ff;
+      --danger: #ff7b7b;
+      --radius: 16px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at top left, rgba(67, 217, 163, .16), transparent 34rem),
+        radial-gradient(circle at top right, rgba(89, 183, 255, .14), transparent 32rem),
+        var(--bg);
+      color: var(--text);
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 20px clamp(16px, 4vw, 40px) 12px;
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .logo {
+      width: 44px; height: 44px; flex: 0 0 auto;
+      display: grid; place-items: center;
+      border-radius: 13px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #061018; font-weight: 900; font-size: 22px;
+    }
+    h1 { margin: 0; font-size: clamp(22px, 3vw, 34px); letter-spacing: -.03em; }
+    .subtitle { margin: 3px 0 0; color: var(--muted); font-size: 14px; }
+
+    main {
+      display: grid;
+      grid-template-columns: minmax(300px, 390px) 1fr;
+      gap: 18px;
+      padding: 12px clamp(16px, 4vw, 40px) 32px;
+      align-items: start;
+    }
+
+    .panel {
+      background: rgba(18, 25, 34, .92);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: 0 18px 50px rgba(0,0,0,.28);
+    }
+
+    .sidebar { padding: 18px; position: sticky; top: 16px; }
+    .player-panel { padding: 18px; min-width: 0; }
+    h2 { margin: 0 0 12px; font-size: 17px; }
+    p { line-height: 1.55; }
+    .muted { color: var(--muted); }
+    .small { font-size: 13px; }
+
+    label { display: block; margin: 14px 0 7px; font-weight: 700; font-size: 14px; }
+    input, select, textarea, button {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      background: #0d141d;
+      color: var(--text);
+      padding: 11px 12px;
+      font: inherit;
+    }
+    textarea { min-height: 104px; resize: vertical; }
+    input:focus, select:focus, textarea:focus, button:focus-visible {
+      outline: 2px solid var(--accent-2);
+      outline-offset: 2px;
+    }
+
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    button {
+      cursor: pointer;
+      font-weight: 800;
+      background: var(--panel-2);
+      transition: transform .12s ease, border-color .12s ease, background .12s ease;
+    }
+    button:hover { border-color: var(--accent); transform: translateY(-1px); }
+    button.primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #061018;
+      border-color: transparent;
+    }
+    button.danger:hover { border-color: var(--danger); }
+
+    .notice {
+      margin-top: 14px;
+      padding: 12px;
+      border: 1px solid rgba(67,217,163,.35);
+      background: rgba(67,217,163,.08);
+      border-radius: 12px;
+      color: #c9f5e3;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .stats {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 18px 0 10px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .channels {
+      display: grid;
+      gap: 8px;
+      max-height: 52vh;
+      overflow: auto;
+      padding-right: 3px;
+    }
+
+    .channel {
+      display: grid;
+      grid-template-columns: 48px 1fr;
+      gap: 11px;
+      align-items: center;
+      text-align: left;
+      padding: 9px;
+      background: rgba(255,255,255,.025);
+    }
+    .channel.active { border-color: var(--accent); background: rgba(67,217,163,.1); }
+    .channel img, .channel .fallback-logo {
+      width: 48px; height: 48px;
+      border-radius: 10px;
+      object-fit: contain;
+      background: #0a0f16;
+      border: 1px solid var(--line);
+    }
+    .fallback-logo { display: grid; place-items: center; color: var(--accent); font-weight: 900; }
+    .channel-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .channel-group { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; font-weight: 500; }
+    .empty { padding: 22px 12px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 12px; }
+
+    .video-wrap {
+      overflow: hidden;
+      border-radius: 14px;
+      background: #000;
+      border: 1px solid var(--line);
+      aspect-ratio: 16 / 9;
+    }
+    video { width: 100%; height: 100%; display: block; background: #000; }
+
+    .now-playing { margin-top: 16px; }
+    .now-playing h2 { font-size: clamp(20px, 2.4vw, 28px); margin-bottom: 5px; overflow-wrap: anywhere; }
+    .status { min-height: 24px; color: var(--muted); }
+    .status.error { color: var(--danger); }
+    .controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+
+    footer { padding: 0 clamp(16px, 4vw, 40px) 28px; color: var(--muted); font-size: 13px; }
+
+    @media (max-width: 900px) {
+      header { align-items: flex-start; }
+      main { grid-template-columns: 1fr; }
+      .sidebar { position: static; order: 2; }
+      .player-panel { order: 1; }
+      .channels { max-height: 44vh; }
+    }
+
+    @media (max-width: 560px) {
+      .row, .controls { grid-template-columns: 1fr; }
+      header { display: block; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">▶</div>
+      <div>
+        <h1>Relay</h1>
+        <p class="subtitle">Personal IPTV player untuk playlist milikmu sendiri</p>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <aside class="panel sidebar" aria-label="Playlist dan daftar channel">
+      <h2>Import playlist</h2>
+      <p class="muted small">Gunakan file M3U/M3U8 milikmu sendiri atau dari penyedia yang memberi izin akses. Relay tidak menyediakan daftar channel.</p>
+
+      <label for="playlistFile">File playlist</label>
+      <input id="playlistFile" type="file" accept=".m3u,.m3u8,text/plain,audio/x-mpegurl,application/vnd.apple.mpegurl">
+
+      <label for="playlistText">Atau tempel isi playlist</label>
+      <textarea id="playlistText" spellcheck="false" placeholder="#EXTM3U&#10;#EXTINF:-1 group-title=&quot;Contoh&quot;,Nama Channel&#10;https://example.com/stream.m3u8"></textarea>
+
+      <div class="row" style="margin-top: 10px;">
+        <button id="loadTextButton" class="primary" type="button">Muat playlist</button>
+        <button id="clearButton" class="danger" type="button">Hapus playlist</button>
+      </div>
+
+      <div class="notice">Hanya putar konten yang memang berhak kamu akses. Jangan masukkan playlist hasil membajak layanan berbayar.</div>
+
+      <label for="searchInput">Cari channel</label>
+      <input id="searchInput" type="search" placeholder="Ketik nama channel…" autocomplete="off">
+
+      <label for="groupSelect">Grup</label>
+      <select id="groupSelect">
+        <option value="">Semua grup</option>
+      </select>
+
+      <div class="stats">
+        <span id="channelCount">0 channel</span>
+        <span id="visibleCount">0 ditampilkan</span>
+      </div>
+      <div id="channelList" class="channels" aria-live="polite"></div>
+    </aside>
+
+    <section class="panel player-panel" aria-label="Pemutar video">
+      <div class="video-wrap">
+        <video id="video" controls playsinline preload="metadata"></video>
+      </div>
+
+      <div class="now-playing">
+        <h2 id="nowPlaying">Belum ada channel dipilih</h2>
+        <p id="status" class="status">Import playlist, lalu pilih channel untuk mulai memutar.</p>
+      </div>
+
+      <div class="controls">
+        <button id="playButton" type="button">Putar / Jeda</button>
+        <button id="muteButton" type="button">Mute / Unmute</button>
+        <button id="fullscreenButton" type="button">Fullscreen</button>
+      </div>
+    </section>
+  </main>
+
+  <footer>Relay berjalan lokal di browser. Playlist yang dimuat disimpan di localStorage perangkat ini dan dapat dihapus kapan saja.</footer>
+
+  <script>
+    'use strict';
+
+    const MAX_PLAYLIST_BYTES = 5 * 1024 * 1024;
+    const STORAGE_KEY = 'relay-iptv-playlist-v1';
+
+    const elements = {
+      file: document.getElementById('playlistFile'),
+      text: document.getElementById('playlistText'),
+      loadText: document.getElementById('loadTextButton'),
+      clear: document.getElementById('clearButton'),
+      search: document.getElementById('searchInput'),
+      group: document.getElementById('groupSelect'),
+      list: document.getElementById('channelList'),
+      channelCount: document.getElementById('channelCount'),
+      visibleCount: document.getElementById('visibleCount'),
+      video: document.getElementById('video'),
+      nowPlaying: document.getElementById('nowPlaying'),
+      status: document.getElementById('status'),
+      play: document.getElementById('playButton'),
+      mute: document.getElementById('muteButton'),
+      fullscreen: document.getElementById('fullscreenButton')
+    };
+
+    let channels = [];
+    let activeChannelIndex = -1;
+    let hls = null;
+
+    function setStatus(message, isError = false) {
+      elements.status.textContent = message;
+      elements.status.classList.toggle('error', isError);
+    }
+
+    function parseAttributes(source) {
+      const attributes = {};
+      const pattern = /([\w-]+)="([^"]*)"/g;
+      let match;
+      while ((match = pattern.exec(source)) !== null) {
+        attributes[match[1].toLowerCase()] = match[2].trim();
+      }
+      return attributes;
+    }
+
+    function parsePlaylist(text) {
+      const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+      const parsed = [];
+      let pending = null;
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) continue;
+
+        if (line.startsWith('#EXTINF:')) {
+          const commaIndex = line.indexOf(',');
+          const metadata = commaIndex >= 0 ? line.slice(0, commaIndex) : line;
+          const name = commaIndex >= 0 ? line.slice(commaIndex + 1).trim() : '';
+          const attributes = parseAttributes(metadata);
+          pending = {
+            name: name || attributes['tvg-name'] || 'Channel tanpa nama',
+            group: attributes['group-title'] || 'Tanpa grup',
+            logo: attributes['tvg-logo'] || '',
+            url: ''
+          };
+          continue;
+        }
+
+        if (line.startsWith('#')) continue;
+
+        if (pending) {
+          pending.url = line;
+          parsed.push(pending);
+          pending = null;
+        }
+      }
+
+      return parsed;
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+
+    function safeLogoUrl(value) {
+      try {
+        const url = new URL(value);
+        return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
+      } catch {
+        return '';
+      }
+    }
+
+    function renderGroups() {
+      const selected = elements.group.value;
+      const groups = [...new Set(channels.map(channel => channel.group))].sort((a, b) => a.localeCompare(b, 'id'));
+      elements.group.innerHTML = '<option value="">Semua grup</option>' +
+        groups.map(group => `<option value="${escapeHtml(group)}">${escapeHtml(group)}</option>`).join('');
+      elements.group.value = groups.includes(selected) ? selected : '';
+    }
+
+    function filteredChannels() {
+      const query = elements.search.value.trim().toLocaleLowerCase('id');
+      const group = elements.group.value;
+      return channels
+        .map((channel, index) => ({ channel, index }))
+        .filter(({ channel }) => !group || channel.group === group)
+        .filter(({ channel }) => !query || channel.name.toLocaleLowerCase('id').includes(query));
+    }
+
+    function renderChannels() {
+      const visible = filteredChannels();
+      elements.channelCount.textContent = `${channels.length} channel`;
+      elements.visibleCount.textContent = `${visible.length} ditampilkan`;
+
+      if (!channels.length) {
+        elements.list.innerHTML = '<div class="empty">Belum ada playlist. Import file atau tempel isi M3U/M3U8.</div>';
+        return;
+      }
+
+      if (!visible.length) {
+        elements.list.innerHTML = '<div class="empty">Tidak ada channel yang cocok dengan pencarian atau grup.</div>';
+        return;
+      }
+
+      elements.list.innerHTML = visible.map(({ channel, index }) => {
+        const logo = safeLogoUrl(channel.logo);
+        const initial = escapeHtml((channel.name.trim()[0] || 'R').toUpperCase());
+        const logoMarkup = logo
+          ? `<img src="${escapeHtml(logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+          : `<span class="fallback-logo" aria-hidden="true">${initial}</span>`;
+        return `
+          <button class="channel ${index === activeChannelIndex ? 'active' : ''}" type="button" data-index="${index}">
+            ${logoMarkup}
+            <span>
+              <span class="channel-name">${escapeHtml(channel.name)}</span>
+              <span class="channel-group">${escapeHtml(channel.group)}</span>
+            </span>
+          </button>`;
+      }).join('');
+
+      elements.list.querySelectorAll('img').forEach(image => {
+        image.addEventListener('error', () => {
+          const fallback = document.createElement('span');
+          fallback.className = 'fallback-logo';
+          fallback.setAttribute('aria-hidden', 'true');
+          fallback.textContent = 'R';
+          image.replaceWith(fallback);
+        }, { once: true });
+      });
+    }
+
+    function loadPlaylist(text, sourceLabel) {
+      if (!text.trim()) {
+        setStatus('Playlist kosong. Pilih file atau tempel isi M3U/M3U8 terlebih dahulu.', true);
+        return;
+      }
+
+      const parsed = parsePlaylist(text);
+      if (!parsed.length) {
+        setStatus('Tidak ditemukan channel valid. Pastikan formatnya M3U/M3U8 dengan baris #EXTINF dan URL stream.', true);
+        return;
+      }
+
+      channels = parsed;
+      activeChannelIndex = -1;
+      elements.search.value = '';
+      renderGroups();
+      elements.group.value = '';
+      renderChannels();
+
+      try {
+        localStorage.setItem(STORAGE_KEY, text);
+      } catch {
+        // Playlist tetap dapat dipakai pada sesi ini bila penyimpanan browser tidak tersedia.
+      }
+
+      setStatus(`${parsed.length} channel dimuat dari ${sourceLabel}. Pilih channel untuk memutar.`);
+    }
+
+    function destroyHls() {
+      if (hls) {
+        hls.destroy();
+        hls = null;
+      }
+    }
+
+    function isHlsUrl(url) {
+      try {
+        return new URL(url).pathname.toLowerCase().endsWith('.m3u8');
+      } catch {
+        return url.toLowerCase().includes('.m3u8');
+      }
+    }
+
+    async function playChannel(index) {
+      const channel = channels[index];
+      if (!channel) return;
+
+      activeChannelIndex = index;
+      renderChannels();
+      elements.nowPlaying.textContent = channel.name;
+      setStatus(`Memuat ${channel.name}…`);
+      destroyHls();
+      elements.video.pause();
+      elements.video.removeAttribute('src');
+      elements.video.load();
+
+      const useHlsJs = isHlsUrl(channel.url) && window.Hls && window.Hls.isSupported();
+      const nativeHls = elements.video.canPlayType('application/vnd.apple.mpegurl');
+
+      if (useHlsJs) {
+        hls = new window.Hls({ enableWorker: true });
+        hls.loadSource(channel.url);
+        hls.attachMedia(elements.video);
+        hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+          elements.video.play().catch(() => setStatus('Stream siap. Tekan tombol putar untuk memulai.'));
+        });
+        hls.on(window.Hls.Events.ERROR, (_event, data) => {
+          if (!data.fatal) return;
+          if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
+            setStatus('Stream gagal dimuat. Periksa koneksi, izin akses, CORS, atau apakah URL masih aktif.', true);
+          } else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
+            setStatus('Format media tidak dapat diputar browser ini. Codec mungkin tidak didukung.', true);
+          } else {
+            setStatus('Stream berhenti karena kesalahan pemutar HLS.', true);
+          }
+        });
+        return;
+      }
+
+      if (isHlsUrl(channel.url) && !nativeHls) {
+        setStatus('Browser ini tidak mendukung HLS dan hls.js tidak tersedia. Coba browser modern lain.', true);
+        return;
+      }
+
+      elements.video.src = channel.url;
+      try {
+        await elements.video.play();
+      } catch {
+        setStatus('Stream siap atau membutuhkan interaksi. Tekan tombol putar untuk mencoba lagi.');
+      }
+    }
+
+    elements.file.addEventListener('change', async () => {
+      const file = elements.file.files[0];
+      if (!file) return;
+      if (file.size > MAX_PLAYLIST_BYTES) {
+        setStatus('File terlalu besar. Batas import adalah 5 MB.', true);
+        elements.file.value = '';
+        return;
+      }
+      try {
+        const text = await file.text();
+        elements.text.value = text;
+        loadPlaylist(text, file.name);
+      } catch {
+        setStatus('File playlist tidak dapat dibaca.', true);
+      }
+    });
+
+    elements.loadText.addEventListener('click', () => loadPlaylist(elements.text.value, 'teks yang ditempel'));
+    elements.search.addEventListener('input', renderChannels);
+    elements.group.addEventListener('change', renderChannels);
+    elements.list.addEventListener('click', event => {
+      const button = event.target.closest('[data-index]');
+      if (button) playChannel(Number(button.dataset.index));
+    });
+
+    elements.clear.addEventListener('click', () => {
+      channels = [];
+      activeChannelIndex = -1;
+      destroyHls();
+      elements.video.pause();
+      elements.video.removeAttribute('src');
+      elements.video.load();
+      elements.file.value = '';
+      elements.text.value = '';
+      elements.search.value = '';
+      elements.nowPlaying.textContent = 'Belum ada channel dipilih';
+      try { localStorage.removeItem(STORAGE_KEY); } catch { /* abaikan */ }
+      renderGroups();
+      renderChannels();
+      setStatus('Playlist dihapus dari browser ini.');
+    });
+
+    elements.play.addEventListener('click', () => {
+      if (elements.video.paused) {
+        elements.video.play().catch(() => setStatus('Belum ada stream yang dapat diputar.', true));
+      } else {
+        elements.video.pause();
+      }
+    });
+
+    elements.mute.addEventListener('click', () => {
+      elements.video.muted = !elements.video.muted;
+      setStatus(elements.video.muted ? 'Suara dimatikan.' : 'Suara dinyalakan.');
+    });
+
+    elements.fullscreen.addEventListener('click', async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await elements.video.requestFullscreen();
+      } catch {
+        setStatus('Fullscreen tidak tersedia di browser ini.', true);
+      }
+    });
+
+    elements.video.addEventListener('playing', () => setStatus('Sedang memutar.'));
+    elements.video.addEventListener('waiting', () => setStatus('Buffering…'));
+    elements.video.addEventListener('error', () => {
+      if (activeChannelIndex >= 0) {
+        setStatus('Video gagal diputar. URL, codec, izin akses, atau CORS mungkin bermasalah.', true);
+      }
+    });
+
+    renderGroups();
+    renderChannels();
+
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        elements.text.value = saved;
+        loadPlaylist(saved, 'penyimpanan browser');
+      }
+    } catch {
+      setStatus('Penyimpanan browser tidak tersedia. Playlist tetap dapat diimpor untuk sesi ini.');
+    }
+  </script>
+</body>
+</html>
